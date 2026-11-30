@@ -1,4 +1,4 @@
-CREATE TABLE eval_questions (
+CREATE TABLE IF NOT EXISTS eval_questions (
                                 id UUID PRIMARY KEY,
                                 document_name TEXT NOT NULL,
                                 question TEXT NOT NULL,
@@ -9,10 +9,10 @@ CREATE TABLE eval_questions (
                                 CHECK (gold_end > gold_start)
 );
 
-CREATE INDEX eval_questions_document_name_idx
+CREATE INDEX IF NOT EXISTS eval_questions_document_name_idx
     ON eval_questions(document_name);
 
-CREATE TABLE experiments (
+CREATE TABLE IF NOT EXISTS experiments (
                              id UUID PRIMARY KEY,
                              document_name TEXT NOT NULL,
                              config JSONB NOT NULL,

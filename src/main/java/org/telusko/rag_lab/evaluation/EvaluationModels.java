@@ -1,5 +1,9 @@
 package org.telusko.rag_lab.evaluation;
 
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
+
 import java.util.List;
 import java.util.UUID;
 
@@ -16,10 +20,10 @@ import java.util.UUID;
 public class EvaluationModels {
     //save the qs into the eval_question database
     public record AddQuestionRequest(
-            String documentName,
-            String question,
-            int goldStart,
-            int goldEnd) {}
+            @NotBlank String documentName,
+            @NotBlank String question,
+            @Min(0) int goldStart,
+            @Positive int goldEnd) {}
     //verified that qs has been saved by the backend and returns an id for the qs
     public record AddQuestionResponse(UUID id) {}
 
