@@ -40,6 +40,7 @@ public class DocumentService {
                     chunk.text(),
                     chunk.startOffset(),
                     chunk.endOffset(),
+                    //converting it to string because pg vector does not accept List<float>
                     vectorLiteral
             );
             saved++;
