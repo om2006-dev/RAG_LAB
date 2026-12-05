@@ -2,7 +2,7 @@ package org.telusko.rag_lab.search;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
-import org.telusko.rag_lab.evaluation.EvaluationModels;
+import org.telusko.rag_lab.model.EvaluationModels;
 
 import java.util.List;
 

@@ -4,7 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
-import org.telusko.rag_lab.evaluation.EvaluationModels;
+import org.telusko.rag_lab.model.EvaluationModels;
 import org.telusko.rag_lab.search.VectorSearch;
 
 import java.util.List;

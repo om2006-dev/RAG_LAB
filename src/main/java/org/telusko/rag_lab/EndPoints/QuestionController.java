@@ -1,5 +1,8 @@
 package org.telusko.rag_lab.EndPoints;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -25,8 +28,9 @@ public class QuestionController {
     }
 
     @PostMapping
-    public AskResponse ask(@RequestBody AskRequest request) {
+    public AskResponse ask(@Valid @RequestBody AskRequest request) {
         var queryVector = embeddings.embed(request.question());
+        //System.out.println("Query vector: " + queryVector);
         String vectorLiteral = DocumentService.toVectorLiteral(queryVector);
 
         List<RetrievedChunk> chunks = jdbc.query("""
@@ -49,7 +53,7 @@ public class QuestionController {
         return new AskResponse(request.question(), chunks);
     }
 
-    public record AskRequest(String question) {}
+    public record AskRequest(@JsonAlias("query") @NotBlank String question) {}
     public record RetrievedChunk(
             String documentName,
             String text,

@@ -4,9 +4,9 @@ import java.util.UUID;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.telusko.rag_lab.chunking.Chunker;
+import org.telusko.rag_lab.chunking.TextChunk;
 import org.telusko.rag_lab.config.OllamaEmbeddingClient;
-import org.telusko.rag_lab.document.Chunker;
-import org.telusko.rag_lab.document.TextChunk;
 
 @Service
 public class DocumentService {
@@ -27,7 +27,9 @@ public class DocumentService {
         int saved = 0;
 
         for (TextChunk chunk : chunker.split(text)) {
+
             var vector = embeddings.embed(chunk.text());
+           // System.out.println("Vector for chunk: " + vector);
             String vectorLiteral = toVectorLiteral(vector);
 
             jdbc.update("""

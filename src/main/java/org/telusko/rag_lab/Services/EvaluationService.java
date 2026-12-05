@@ -3,7 +3,7 @@ package org.telusko.rag_lab.Services;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
-import org.telusko.rag_lab.evaluation.EvaluationModels;
+import org.telusko.rag_lab.model.EvaluationModels;
 import org.telusko.rag_lab.storage.EvaluationRepository;
 
 import java.util.List;
