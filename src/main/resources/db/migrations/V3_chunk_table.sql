@@ -14,6 +14,8 @@ CREATE TABLE IF NOT EXISTS chunks (
     id UUID PRIMARY KEY,
     run_id UUID NOT NULL REFERENCES evaluation_runs(id) ON DELETE CASCADE,
     chunk_number INTEGER NOT NULL,
+    start_offset INTEGER NOT NULL CHECK (start_offset >= 0),
+    end_offset INTEGER NOT NULL CHECK (end_offset > start_offset),
     content TEXT NOT NULL,
     embedding VECTOR(768) NOT NULL,
     UNIQUE (run_id, chunk_number)

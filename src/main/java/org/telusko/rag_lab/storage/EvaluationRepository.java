@@ -59,30 +59,40 @@ public class EvaluationRepository {
     }
 
     public Integer findDocumentEndOffset(String documentName) {
-        return jdbc.queryForObject("""
-            SELECT MAX(end_offset)
-            FROM document_chunks
+        List<String> documents = jdbc.query("""
+            SELECT content
+            FROM documents
             WHERE document_name = ?
             """,
-                Integer.class,
+                (rs, rowNum) -> rs.getString("content"),
                 documentName
         );
+
+        if (documents.isEmpty()) {
+            return null;
+        }
+        if (documents.size() > 1) {
+            throw new IllegalStateException(
+                    "Multiple documents have the name '" + documentName + "'"
+            );
+        }
+        return documents.get(0).length();
     }
 
-    public List<EvaluationModels.Hit> search(String documentName, String vector, int limit) {
-        return vectorSearch.search(documentName, vector, limit);
+    public List<EvaluationModels.Hit> search(UUID runId, String vector, int limit) {
+        return vectorSearch.search(runId, vector, limit);
     }
 
-    public int countRelevantChunks(EvaluationModels.EvalQuestion question) {
+    public int countRelevantChunks(UUID runId, EvaluationModels.EvalQuestion question) {
         Integer count = jdbc.queryForObject("""
             SELECT COUNT(*)
-            FROM document_chunks
-            WHERE document_name = ?
+            FROM chunks
+            WHERE run_id = ?
               AND start_offset < ?
               AND end_offset > ?
             """,
                 Integer.class,
-                question.documentName(),
+                runId,
                 question.goldEnd(),
                 question.goldStart()
         );
