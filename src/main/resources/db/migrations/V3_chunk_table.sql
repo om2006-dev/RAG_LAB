@@ -5,7 +5,6 @@ CREATE TABLE IF NOT EXISTS evaluation_runs (
     chunk_overlap INTEGER NOT NULL CHECK (chunk_overlap >= 0),
     embedding_model TEXT NOT NULL,
     index_type TEXT NOT NULL,
-    top_k INTEGER NOT NULL CHECK (top_k > 0),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CHECK (chunk_overlap < chunk_size)
 );

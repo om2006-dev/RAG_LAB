@@ -7,7 +7,9 @@ import org.springframework.web.bind.annotation.RestController;
 import org.telusko.rag_lab.Services.DocumentService;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/documents")
@@ -20,13 +22,25 @@ public class DocumentController {
 
     @PostMapping
     public IngestResponse ingest(@Valid @RequestBody IngestRequest request) {
-        int count = service.ingest(request.name(), request.text());
-        return new IngestResponse(request.name(), count);
-    }
+    var result = service.ingest(
+            request.name(),
+            request.text(),
+            request.chunkSize(),
+            request.chunkOverlap()
+    );
 
-    public record IngestRequest(
-            @NotBlank String name,
-            @NotBlank String text) {}
+    return new IngestResponse(
+            result.documentId(),
+            result.runId(),
+            result.chunksSaved()
+    );
+}
 
-    public record IngestResponse(String name, int chunksSaved) {}
+public record IngestRequest(
+        @NotBlank String name,
+        @NotBlank String text,
+        @Min(1) int chunkSize,
+        @Min(0) int chunkOverlap) {}
+
+public record IngestResponse(UUID documentId, UUID runId, int chunksSaved) {}
 }
