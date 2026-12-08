@@ -1,4 +1,4 @@
-package org.telusko.rag_lab.document;
+package org.telusko.rag_lab.chunking;
 
 import java.util.ArrayList;
 import java.util.List;

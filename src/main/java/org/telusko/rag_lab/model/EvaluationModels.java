@@ -1,4 +1,4 @@
-package org.telusko.rag_lab.evaluation;
+package org.telusko.rag_lab.model;
 
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;

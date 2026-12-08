@@ -4,9 +4,10 @@ import java.util.UUID;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.telusko.rag_lab.chunking.Chunker;
+import org.telusko.rag_lab.chunking.TextChunk;
 import org.telusko.rag_lab.config.OllamaEmbeddingClient;
-import org.telusko.rag_lab.document.Chunker;
-import org.telusko.rag_lab.document.TextChunk;
 
 @Service
 public class DocumentService {
@@ -23,33 +24,62 @@ public class DocumentService {
         this.embeddings = embeddings;
     }
 
-    public int ingest(String name, String text) {
-        int saved = 0;
+    @Transactional
+    public IngestResult ingest(String name, String text,int chunkSize,int chunkOverlap) 
+        {
+            var chunks = new Chunker(chunkSize,chunkOverlap).split(text);
 
-        for (TextChunk chunk : chunker.split(text)) {
+            UUID documentId = UUID.randomUUID();
+              jdbc.update("""
+                INSERT INTO documents
+                    (id, document_name,content)
+                    VALUES (?, ?, ?)
+                """,
+                    documentId,
+                    name,
+                    text    
+            );
+            UUID runId = UUID.randomUUID();
+               jdbc.update("""
+                INSERT INTO evaluation_runs
+            (id,document_id,chunk_size, chunk_overlap, embedding_model,index_type))
+            values(?, ?, ?, ?, ?, ?)
+                """,
+                    runId,
+                    documentId,
+                    512,
+                    64,
+                    "nomic-embed-text",
+                    "hnsw"
+            );
+
+               for (int i = 0; i < chunks.size(); i++) {
+            var chunk = chunks.get(i);
             var vector = embeddings.embed(chunk.text());
-            String vectorLiteral = toVectorLiteral(vector);
 
             jdbc.update("""
-                INSERT INTO document_chunks
-                    (id, document_name, content, start_offset, end_offset, embedding)
-                VALUES (?, ?, ?, ?, ?, ?::vector)
+                INSERT INTO chunks
+                    (id, run_id, chunk_number, start_offset, end_offset,
+                     content, embedding)
+                VALUES (?, ?, ?, ?, ?, ?, ?::vector)
                 """,
-                    UUID.randomUUID(),
-                    name,
-                    chunk.text(),
-                    chunk.startOffset(),
-                    chunk.endOffset(),
-                    //converting it to string because pg vector does not accept List<float>
-                    vectorLiteral
+                UUID.randomUUID(),
+                runId,
+                i,
+                chunk.startOffset(),
+                chunk.endOffset(),
+                chunk.text(),
+                toVectorLiteral(vector)
             );
-            saved++;
         }
-        return saved;
+
+           
+     return new IngestResult(documentId, runId, chunks.size());
     }
 
-    //since pg vector does not accept List<float> so we convert it to string
-    public static String toVectorLiteral(java.util.List<Float> vector) {
+    private static String toVectorLiteral(java.util.List<Float> vector) {
         return vector.toString();
     }
+
+    public record IngestResult(UUID documentId, UUID runId, int chunksSaved) {}
 }

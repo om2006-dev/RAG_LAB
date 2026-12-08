@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.telusko.rag_lab.Services.EvaluationService;
-import org.telusko.rag_lab.evaluation.EvaluationModels;
+import org.telusko.rag_lab.model.EvaluationModels;
 
 import java.util.List;
 

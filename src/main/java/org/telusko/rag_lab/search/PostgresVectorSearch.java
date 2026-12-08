@@ -2,9 +2,10 @@ package org.telusko.rag_lab.search;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
-import org.telusko.rag_lab.evaluation.EvaluationModels;
+import org.telusko.rag_lab.model.EvaluationModels;
 
 import java.util.List;
+import java.util.UUID;
 
 @Repository
 public class PostgresVectorSearch implements VectorSearch {
@@ -15,11 +16,11 @@ public class PostgresVectorSearch implements VectorSearch {
     }
 
     @Override
-    public List<EvaluationModels.Hit> search(String documentName, String vectorLiteral, int limit) {
+    public List<EvaluationModels.Hit> search(UUID runId, String vectorLiteral, int limit) {
         return jdbc.query("""
             SELECT start_offset, end_offset, embedding <=> ?::vector AS distance
-            FROM document_chunks
-            WHERE document_name = ?
+            FROM chunks
+            WHERE run_id = ?
             ORDER BY embedding <=> ?::vector
             LIMIT ?
             """,
@@ -28,7 +29,7 @@ public class PostgresVectorSearch implements VectorSearch {
                         rs.getInt("end_offset"),
                         rs.getDouble("distance")
                 ),
-                vectorLiteral, documentName, vectorLiteral, limit
+                vectorLiteral, runId, vectorLiteral, limit
         );
     }
 }
