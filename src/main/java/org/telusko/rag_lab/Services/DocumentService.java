@@ -1,84 +1,71 @@
 package org.telusko.rag_lab.Services;
 
-import java.util.UUID;
-
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.telusko.rag_lab.chunking.Chunker;
-import org.telusko.rag_lab.chunking.TextChunk;
 import org.telusko.rag_lab.config.OllamaEmbeddingClient;
+import org.telusko.rag_lab.storage.DocumentRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.UUID;
 
 @Service
 public class DocumentService {
-    private final JdbcTemplate jdbc;
-    private final Chunker chunker;
+    private final DocumentRepository repository;
     private final OllamaEmbeddingClient embeddings;
+    private final String embeddingModel;
 
     public DocumentService(
-            JdbcTemplate jdbc,
-            Chunker chunker,
-            OllamaEmbeddingClient embeddings) {
-        this.jdbc = jdbc;
-        this.chunker = chunker;
+            DocumentRepository repository,
+            OllamaEmbeddingClient embeddings,
+            @Value("${app.ollama.model}") String embeddingModel) {
+        this.repository = repository;
         this.embeddings = embeddings;
+        this.embeddingModel = embeddingModel;
     }
 
     @Transactional
-    public IngestResult ingest(String name, String text,int chunkSize,int chunkOverlap) 
-        {
-            var chunks = new Chunker(chunkSize,chunkOverlap).split(text);
-
-            UUID documentId = UUID.randomUUID();
-              jdbc.update("""
-                INSERT INTO documents
-                    (id, document_name,content)
-                    VALUES (?, ?, ?)
-                """,
-                    documentId,
-                    name,
-                    text    
-            );
-            UUID runId = UUID.randomUUID();
-               jdbc.update("""
-                INSERT INTO evaluation_runs
-            (id,document_id,chunk_size, chunk_overlap, embedding_model,index_type))
-            values(?, ?, ?, ?, ?, ?)
-                """,
-                    runId,
-                    documentId,
-                    512,
-                    64,
-                    "nomic-embed-text",
-                    "hnsw"
-            );
-
-               for (int i = 0; i < chunks.size(); i++) {
-            var chunk = chunks.get(i);
-            var vector = embeddings.embed(chunk.text());
-
-            jdbc.update("""
-                INSERT INTO chunks
-                    (id, run_id, chunk_number, start_offset, end_offset,
-                     content, embedding)
-                VALUES (?, ?, ?, ?, ?, ?, ?::vector)
-                """,
-                UUID.randomUUID(),
-                runId,
-                i,
-                chunk.startOffset(),
-                chunk.endOffset(),
-                chunk.text(),
-                toVectorLiteral(vector)
+    public IngestResult ingest(String name, String text, int chunkSize, int chunkOverlap) {
+        if (chunkSize <= 0 || chunkOverlap < 0 || chunkOverlap >= chunkSize) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Chunk overlap must be non-negative and smaller than chunk size"
             );
         }
 
-           
-     return new IngestResult(documentId, runId, chunks.size());
-    }
+        UUID documentId = repository.saveOrGetDocument(name, text);
+        UUID existingRunId = repository.findRunId(
+                documentId, chunkSize, chunkOverlap, embeddingModel
+        );
+        //if the run already exists, return the existing run id and the number of chunks saved
+        if (existingRunId != null) {
+            return new IngestResult(
+                    documentId, existingRunId, repository.countChunks(existingRunId)
+            );
+        }
 
-    private static String toVectorLiteral(java.util.List<Float> vector) {
-        return vector.toString();
+        var chunks = new Chunker(chunkSize, chunkOverlap).split(text);
+        //create a new evaluation run and save the chunks in the evaluation_runs table
+        UUID runId = repository.createRun(
+                documentId, chunkSize, chunkOverlap, embeddingModel, "hnsw"
+        );
+        
+        for (int i = 0; i < chunks.size(); i++) {
+            var chunk = chunks.get(i);
+            var vector = embeddings.embed(chunk.text());
+            repository.saveChunk(
+                    runId,
+                    i,
+                    chunk.startOffset(),
+                    chunk.endOffset(),
+                    chunk.text(),
+                    vector.toString()
+            );
+        }
+
+        return new IngestResult(documentId, runId, chunks.size());
     }
 
     public record IngestResult(UUID documentId, UUID runId, int chunksSaved) {}

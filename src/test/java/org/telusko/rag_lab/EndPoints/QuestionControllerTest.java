@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.validation.Validation;
 import org.junit.jupiter.api.Test;
 
+import java.util.UUID;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
@@ -14,19 +16,21 @@ class QuestionControllerTest {
     void acceptsQueryAsAnAliasForQuestion() throws Exception {
         var request = objectMapper.readValue(
                 """
-                {"query":"What is the Severity 1 response time?"}
+                {"runId":"6d302608-9a9b-4973-976e-16b97807a6c2","query":"What is the Severity 1 response time?","topK":5}
                 """,
                 QuestionController.AskRequest.class
         );
 
         assertEquals("What is the Severity 1 response time?", request.question());
+        assertEquals(UUID.fromString("6d302608-9a9b-4973-976e-16b97807a6c2"), request.runId());
+        assertEquals(5, request.topK());
     }
 
     @Test
     void continuesToAcceptQuestionProperty() throws Exception {
         var request = objectMapper.readValue(
                 """
-                {"question":"What is the Severity 1 response time?"}
+                {"runId":"6d302608-9a9b-4973-976e-16b97807a6c2","question":"What is the Severity 1 response time?"}
                 """,
                 QuestionController.AskRequest.class
         );
@@ -37,7 +41,9 @@ class QuestionControllerTest {
     @Test
     void rejectsBlankQuestion() {
         try (var factory = Validation.buildDefaultValidatorFactory()) {
-            var violations = factory.getValidator().validate(new QuestionController.AskRequest("  "));
+            var violations = factory.getValidator().validate(
+                    new QuestionController.AskRequest(UUID.randomUUID(), "  ", 5)
+            );
 
             assertFalse(violations.isEmpty());
         }

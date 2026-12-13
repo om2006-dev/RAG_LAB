@@ -18,13 +18,16 @@ public class PostgresVectorSearch implements VectorSearch {
     @Override
     public List<EvaluationModels.Hit> search(UUID runId, String vectorLiteral, int limit) {
         return jdbc.query("""
-            SELECT start_offset, end_offset, embedding <=> ?::vector AS distance
+            SELECT chunk_number, content, start_offset, end_offset,
+                   embedding <=> ?::vector AS distance
             FROM chunks
             WHERE run_id = ?
             ORDER BY embedding <=> ?::vector
             LIMIT ?
             """,
                 (rs, rowNum) -> new EvaluationModels.Hit(
+                        rs.getInt("chunk_number"),
+                        rs.getString("content"),
                         rs.getInt("start_offset"),
                         rs.getInt("end_offset"),
                         rs.getDouble("distance")
