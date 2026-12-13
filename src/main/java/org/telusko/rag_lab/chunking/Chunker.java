@@ -12,8 +12,8 @@ public class Chunker {
     private final int overlap;
 
     public Chunker(
-            @Value("${chunk_size}") int chunkSize,
-            @Value("${chunk_overlap}") int overlap) {
+            @Value("${app.chunk-size}") int chunkSize,
+            @Value("${app.chunk-overlap}") int overlap) {
         if (chunkSize <= 0 || overlap < 0 || overlap >= chunkSize) {
             throw new IllegalArgumentException("Invalid chunk size or overlap");
         }

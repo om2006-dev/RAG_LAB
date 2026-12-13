@@ -25,58 +25,61 @@ public class EvaluationRepository {
         this.vectorSearch = vectorSearch;
     }
 
-    public UUID addQuestion(String documentName, String question,
-                            int goldStart, int goldEnd) {
-        UUID id = UUID.randomUUID();
+    public Integer findDocumentLength(UUID documentId) {
+        List<String> contents = jdbc.query("""
+            SELECT content
+            FROM documents
+            WHERE id = ?
+            """,
+                (rs, rowNum) -> rs.getString("content"),
+                documentId
+        );
+        return contents.isEmpty() ? null : contents.get(0).length();
+    }
 
+    public UUID addQuestion(UUID documentId, String question, int goldStart, int goldEnd) {
+        UUID id = UUID.randomUUID();
         jdbc.update("""
-            INSERT INTO eval_questions
-                (id, document_name, question, gold_start, gold_end)
+            INSERT INTO gold_questions
+                (id, document_id, question, gold_start, gold_end)
             VALUES (?, ?, ?, ?, ?)
             """,
-                id, documentName, question, goldStart, goldEnd
+                id, documentId, question, goldStart, goldEnd
         );
-
         return id;
     }
 
-    public List<EvaluationModels.EvalQuestion> findQuestions(String documentName) {
+    public List<EvaluationModels.EvalQuestion> findQuestions(UUID documentId) {
         return jdbc.query("""
-            SELECT id, document_name, question, gold_start, gold_end
-            FROM eval_questions
-            WHERE document_name = ?
+            SELECT id, document_id, question, gold_start, gold_end
+            FROM gold_questions
+            WHERE document_id = ?
             ORDER BY created_at, id
             """,
                 (rs, rowNum) -> new EvaluationModels.EvalQuestion(
                         rs.getObject("id", UUID.class),
-                        rs.getString("document_name"),
+                        rs.getObject("document_id", UUID.class),
                         rs.getString("question"),
                         rs.getInt("gold_start"),
                         rs.getInt("gold_end")
                 ),
-                documentName
+                documentId
         );
     }
 
-    public Integer findDocumentEndOffset(String documentName) {
-        List<String> documents = jdbc.query("""
-            SELECT content
-            FROM documents
-            WHERE document_name = ?
+    public RunInfo findRun(UUID runId) {
+        List<RunInfo> runs = jdbc.query("""
+            SELECT document_id, embedding_model
+            FROM evaluation_runs
+            WHERE id = ?
             """,
-                (rs, rowNum) -> rs.getString("content"),
-                documentName
+                (rs, rowNum) -> new RunInfo(
+                        rs.getObject("document_id", UUID.class),
+                        rs.getString("embedding_model")
+                ),
+                runId
         );
-
-        if (documents.isEmpty()) {
-            return null;
-        }
-        if (documents.size() > 1) {
-            throw new IllegalStateException(
-                    "Multiple documents have the name '" + documentName + "'"
-            );
-        }
-        return documents.get(0).length();
+        return runs.isEmpty() ? null : runs.get(0);
     }
 
     public List<EvaluationModels.Hit> search(UUID runId, String vector, int limit) {
@@ -96,42 +99,26 @@ public class EvaluationRepository {
                 question.goldEnd(),
                 question.goldStart()
         );
-
         return count == null ? 0 : count;
     }
 
-    public void saveRun(UUID id, String documentName,
-                        Object config, Object metrics) {
+    public UUID saveEvaluation(UUID runId, Object config, Object metrics) {
+        UUID id = UUID.randomUUID();
         try {
             jdbc.update("""
-                INSERT INTO experiments (id, document_name, config, metrics)
+                INSERT INTO evaluation_results (id, run_id, config, metrics)
                 VALUES (?, ?, ?::jsonb, ?::jsonb)
                 """,
                     id,
-                    documentName,
+                    runId,
                     objectMapper.writeValueAsString(config),
                     objectMapper.writeValueAsString(metrics)
             );
         } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Could not serialize experiment", e);
+            throw new IllegalStateException("Could not serialize evaluation result", e);
         }
+        return id;
     }
 
-    public List<String> listRuns(String documentName) {
-        return jdbc.query("""
-            SELECT jsonb_build_object(
-                'id', id,
-                'documentName', document_name,
-                'config', config,
-                'metrics', metrics,
-                'createdAt', created_at
-            )::text
-            FROM experiments
-            WHERE document_name = ?
-            ORDER BY created_at DESC
-            """,
-                (rs, rowNum) -> rs.getString(1),
-                documentName
-        );
-    }
+    public record RunInfo(UUID documentId, String embeddingModel) {}
 }

@@ -21,11 +21,15 @@ public class OllamaEmbeddingClient {
     }
 
     public List<Float> embed(String text) {
+        return embed(text, model);
+    }
+
+    public List<Float> embed(String text, String modelName) {
         //sends a post req to the ollama host
         EmbedResponse response = client.post()
                 //sends a req to ollamas embed endpoint
                 .uri("/api/embed")
-                .body(new EmbedRequest(model, text))
+                .body(new EmbedRequest(modelName, text))
                 .retrieve()
                 //receives the response body
                 .body(EmbedResponse.class);

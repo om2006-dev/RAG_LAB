@@ -2,63 +2,40 @@ package org.telusko.rag_lab.EndPoints;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
-import java.util.List;
-
+import jakarta.validation.constraints.NotNull;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.web.bind.annotation.*;
-import org.telusko.rag_lab.Services.DocumentService;
-import org.telusko.rag_lab.config.OllamaEmbeddingClient;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.telusko.rag_lab.Services.QuestionService;
+import org.telusko.rag_lab.model.EvaluationModels;
+
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/questions")
 public class QuestionController {
-    private final JdbcTemplate jdbc;
-    private final OllamaEmbeddingClient embeddings;
-    private final int topK;
+    private final QuestionService service;
+    private final int defaultTopK;
 
     public QuestionController(
-            JdbcTemplate jdbc,
-            OllamaEmbeddingClient embeddings,
-            @Value("${app.top-k}") int topK) {
-        this.jdbc = jdbc;
-        this.embeddings = embeddings;
-        this.topK = topK;
+            QuestionService service,
+            @Value("${app.top-k}") int defaultTopK) {
+        this.service = service;
+        this.defaultTopK = defaultTopK;
     }
 
     @PostMapping
-    public AskResponse ask(@Valid @RequestBody AskRequest request) {
-        var queryVector = embeddings.embed(request.question());
-        //System.out.println("Query vector: " + queryVector);
-        String vectorLiteral = DocumentService.toVectorLiteral(queryVector);
-
-        List<RetrievedChunk> chunks = jdbc.query("""
-            SELECT document_name, content, start_offset, end_offset,
-                   embedding <=> ?::vector AS distance
-            FROM document_chunks
-            ORDER BY embedding <=> ?::vector
-            LIMIT ?
-            """,
-                (rs, rowNum) -> new RetrievedChunk(
-                        rs.getString("document_name"),
-                        rs.getString("content"),
-                        rs.getInt("start_offset"),
-                        rs.getInt("end_offset"),
-                        rs.getDouble("distance")
-                ),
-                vectorLiteral, vectorLiteral, topK
-        );
-
-        return new AskResponse(request.question(), chunks);
+    public EvaluationModels.SearchResponse ask(@Valid @RequestBody AskRequest request) {
+        int topK = request.topK() == null ? defaultTopK : request.topK();
+        return service.search(request.runId(), request.question(), topK);
     }
 
-    public record AskRequest(@JsonAlias("query") @NotBlank String question) {}
-    public record RetrievedChunk(
-            String documentName,
-            String text,
-            int startOffset,
-            int endOffset,
-            double distance) {}
-    public record AskResponse(String question, List<RetrievedChunk> matches) {}
+    public record AskRequest(
+            @NotNull UUID runId,
+            @JsonAlias("query") @NotBlank String question,
+            @Min(1) Integer topK) {}
 }

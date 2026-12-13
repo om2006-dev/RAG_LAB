@@ -13,6 +13,7 @@ import org.telusko.rag_lab.Services.EvaluationService;
 import org.telusko.rag_lab.model.EvaluationModels;
 
 import java.util.List;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/evaluations")
@@ -30,9 +31,16 @@ public class EvaluationController {
         return service.addQuestion(request);
     }
 
-    @GetMapping("/datasets/{documentName}/questions")
+    @GetMapping("/documents/{documentId}/questions")
     public List<EvaluationModels.EvalQuestion> getQuestions(
-            @PathVariable String documentName) {
-        return service.getQuestions(documentName);
+            @PathVariable UUID documentId) {
+        return service.getQuestions(documentId);
+    }
+
+    @PostMapping("/runs/{runId}")
+    public EvaluationModels.RunResponse evaluateRun(
+            @PathVariable UUID runId,
+            @Valid @RequestBody EvaluationModels.RunEvaluationRequest request) {
+        return service.evaluate(runId, request);
     }
 }
