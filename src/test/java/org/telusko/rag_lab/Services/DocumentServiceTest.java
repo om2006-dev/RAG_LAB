@@ -42,6 +42,7 @@ class DocumentServiceTest {
         assertEquals(3, result.chunksSaved());
         assertEquals(3, embeddings.calls);
         assertEquals(3, repository.savedChunks);
+        assertEquals(3, repository.recordedChunkCount);
         assertEquals(repository.createdRunId, repository.savedChunkRunIds.get(0));
         assertEquals(repository.createdRunId, repository.savedChunkRunIds.get(1));
         assertEquals(repository.createdRunId, repository.savedChunkRunIds.get(2));
@@ -53,6 +54,7 @@ class DocumentServiceTest {
         private final UUID createdRunId = UUID.randomUUID();
         private final List<UUID> savedChunkRunIds = new ArrayList<>();
         private int savedChunks;
+        private int recordedChunkCount;
 
         private StubDocumentRepository(UUID documentId, UUID existingRunId) {
             super(null);
@@ -95,6 +97,11 @@ class DocumentServiceTest {
         @Override
         public int countChunks(UUID runId) {
             return 3;
+        }
+
+        @Override
+        public void updateRunChunkCount(UUID runId, int chunkCount) {
+            recordedChunkCount = chunkCount;
         }
     }
 
