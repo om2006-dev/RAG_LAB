@@ -99,4 +99,12 @@ public class DocumentRepository {
         );
         return count == null ? 0 : count;
     }
+
+    public void updateRunChunkCount(UUID runId, int chunkCount) {
+        jdbc.update(
+                "UPDATE evaluation_runs SET chunk_count = ? WHERE id = ?",
+                chunkCount,
+                runId
+        );
+    }
 }

@@ -3,19 +3,15 @@ package org.telusko.rag_lab.chunking;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
-
-@Component
 public class Chunker {
     private final int chunkSize;
     private final int overlap;
 
-    public Chunker(
-            @Value("${app.chunk-size}") int chunkSize,
-            @Value("${app.chunk-overlap}") int overlap) {
+    public Chunker(int chunkSize, int overlap) {
         if (chunkSize <= 0 || overlap < 0 || overlap >= chunkSize) {
-            throw new IllegalArgumentException("Invalid chunk size or overlap");
+            throw new IllegalArgumentException(
+                    "Chunk size must be positive and overlap must be non-negative and smaller than chunk size"
+            );
         }
         this.chunkSize = chunkSize;
         this.overlap = overlap;
@@ -27,10 +23,21 @@ public class Chunker {
 
         while (start < text.length()) {
             int end = Math.min(start + chunkSize, text.length());
-            String part = text.substring(start, end).trim();
+            int contentStart = start;
+            int contentEnd = end;
+            while (contentStart < contentEnd && Character.isWhitespace(text.charAt(contentStart))) {
+                contentStart++;
+            }
+            while (contentEnd > contentStart && Character.isWhitespace(text.charAt(contentEnd - 1))) {
+                contentEnd--;
+            }
 
-            if (!part.isEmpty()) {
-                chunks.add(new TextChunk(part, start, end));
+            if (contentStart < contentEnd) {
+                chunks.add(new TextChunk(
+                        text.substring(contentStart, contentEnd),
+                        contentStart,
+                        contentEnd
+                ));
             }
             if (end == text.length()) break;
             start = end - overlap;

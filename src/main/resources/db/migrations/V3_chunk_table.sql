@@ -20,6 +20,3 @@ CREATE TABLE IF NOT EXISTS chunks (
     embedding VECTOR(768) NOT NULL,
     UNIQUE (run_id, chunk_number)
 );
--- The chunks_embedding_hnsw index is created on the embedding column of the chunks table using the hnsw index type. This index allows for efficient similarity search and retrieval of chunks based on their vector representations.
-CREATE INDEX IF NOT EXISTS chunks_embedding_hnsw
-    ON chunks USING hnsw (embedding vector_cosine_ops);

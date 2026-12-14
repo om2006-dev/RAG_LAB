@@ -64,6 +64,7 @@ public class DocumentService {
                     vector.toString()
             );
         }
+        repository.updateRunChunkCount(runId, chunks.size());
 
         return new IngestResult(documentId, runId, chunks.size());
     }
