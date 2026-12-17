@@ -3,11 +3,12 @@ package org.telusko.rag_lab.Services;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
-import org.telusko.rag_lab.config.OllamaEmbeddingClient;
 import org.telusko.rag_lab.model.EvaluationModels;
 import org.telusko.rag_lab.storage.EvaluationRepository;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -15,13 +16,13 @@ import java.util.UUID;
 @Service
 public class EvaluationService {
     private final EvaluationRepository repository;
-    private final OllamaEmbeddingClient embeddings;
+    private final QuestionService questionService;
 
     public EvaluationService(
             EvaluationRepository repository,
-            OllamaEmbeddingClient embeddings) {
+            QuestionService questionService) {
         this.repository = repository;
-        this.embeddings = embeddings;
+        this.questionService = questionService;
     }
 
     public EvaluationModels.AddQuestionResponse addQuestion(
@@ -78,17 +79,21 @@ public class EvaluationService {
         List<Double> embeddingLatencies = new ArrayList<>();
         List<Double> searchLatencies = new ArrayList<>();
         List<Double> totalLatencies = new ArrayList<>();
+        List<EvaluationModels.QuestionEvaluationResult> questionResults = new ArrayList<>();
 
         for (EvaluationModels.EvalQuestion question : questions) {
-            long totalStart = System.nanoTime();
-            long embedStart = System.nanoTime();
-            String vector = embeddings.embed(question.question(), run.embeddingModel()).toString();
-            embeddingLatencies.add(elapsedMillis(embedStart));
-
-            long searchStart = System.nanoTime();
-            List<EvaluationModels.Hit> hits = repository.search(runId, vector, request.topK());
-            searchLatencies.add(elapsedMillis(searchStart));
-            totalLatencies.add(elapsedMillis(totalStart));
+            QuestionService.SearchExecution execution = questionService.searchForEvaluation(
+                    runId,
+                    question.question(),
+                    request.topK(),
+                    request.mode(),
+                    request.distance(),
+                    request.indexMode()
+            );
+            List<EvaluationModels.Hit> hits = execution.response().matches();
+            embeddingLatencies.add(execution.embeddingLatencyMs());
+            searchLatencies.add(execution.searchLatencyMs());
+            totalLatencies.add(execution.totalLatencyMs());
 
             int relevantCount = repository.countRelevantChunks(runId, question);
             int retrievedRelevant = 0;
@@ -108,6 +113,13 @@ public class EvaluationService {
 
             recalls.add(relevantCount == 0 ? 0.0 : (double) retrievedRelevant / relevantCount);
             reciprocalRanks.add(firstRelevantRank == 0 ? 0.0 : 1.0 / firstRelevantRank);
+            questionResults.add(new EvaluationModels.QuestionEvaluationResult(
+                    question.id(),
+                    question.question(),
+                    firstRelevantRank > 0,
+                    firstRelevantRank == 0 ? null : firstRelevantRank,
+                    execution.totalLatencyMs()
+            ));
             int idealRelevantCount = Math.min(relevantCount, request.topK());
             double idcg = 0.0;
             for (int i = 0; i < idealRelevantCount; i++) {
@@ -117,25 +129,51 @@ public class EvaluationService {
         }
 
         double recallAtK = mean(recalls);
+        double hitRate = (double) questionResults.stream().filter(
+                EvaluationModels.QuestionEvaluationResult::hit
+        ).count() / questionResults.size();
         double mrr = mean(reciprocalRanks);
         double ndcgAtK = mean(ndcgs);
-        Map<String, Object> metrics = Map.of(
-                "recallAtK", recallAtK,
-                "mrr", mrr,
-                "ndcgAtK", ndcgAtK,
-                "embedP50Ms", percentile(embeddingLatencies, 0.50),
-                "embedP95Ms", percentile(embeddingLatencies, 0.95),
-                "searchP50Ms", percentile(searchLatencies, 0.50),
-                "searchP95Ms", percentile(searchLatencies, 0.95),
-                "totalP50Ms", percentile(totalLatencies, 0.50),
-                "totalP95Ms", percentile(totalLatencies, 0.95)
+        double p50Ms = percentile(totalLatencies, 0.50);
+        double p95Ms = percentile(totalLatencies, 0.95);
+        Map<String, Object> config = Map.of(
+                "topK", request.topK(),
+                "searchMode", request.mode(),
+                "distance", request.distance(),
+                "indexMode", request.indexMode().toJson()
         );
-        UUID evaluationId = repository.saveEvaluation(
-                runId, Map.of("topK", request.topK()), metrics
+        Map<String, Object> metrics = Map.ofEntries(
+                Map.entry("hitRate", hitRate),
+                Map.entry("recallAtK", recallAtK),
+                Map.entry("mrr", mrr),
+                Map.entry("ndcgAtK", ndcgAtK),
+                Map.entry("p50Ms", p50Ms),
+                Map.entry("p95Ms", p95Ms),
+                Map.entry("embedP50Ms", percentile(embeddingLatencies, 0.50)),
+                Map.entry("embedP95Ms", percentile(embeddingLatencies, 0.95)),
+                Map.entry("searchP50Ms", percentile(searchLatencies, 0.50)),
+                Map.entry("searchP95Ms", percentile(searchLatencies, 0.95)),
+                Map.entry("totalP50Ms", p50Ms),
+                Map.entry("totalP95Ms", p95Ms)
+        );
+        EvaluationModels.SavedExperiment saved = repository.saveExperimentEvaluation(
+                runId,
+                request.topK(),
+                request.mode(),
+                request.distance(),
+                request.indexMode(),
+                hitRate,
+                mrr,
+                p50Ms,
+                p95Ms,
+                questionResults,
+                config,
+                metrics
         );
 
         return new EvaluationModels.RunResponse(
-                evaluationId,
+                saved.evaluationId(),
+                saved.experimentId(),
                 runId,
                 request.topK(),
                 questions.size(),
@@ -146,9 +184,37 @@ public class EvaluationService {
                 (double) metrics.get("embedP95Ms"),
                 (double) metrics.get("searchP50Ms"),
                 (double) metrics.get("searchP95Ms"),
-                (double) metrics.get("totalP50Ms"),
-                (double) metrics.get("totalP95Ms")
+                p50Ms,
+                p95Ms
         );
+    }
+
+    public List<EvaluationModels.ExperimentComparison> compareExperiments(List<UUID> experimentIds) {
+        if (experimentIds == null || experimentIds.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Provide at least one experimentId"
+            );
+        }
+        List<UUID> requestedIds = List.copyOf(new LinkedHashSet<>(experimentIds));
+        if (requestedIds.size() > 100) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Compare at most 100 experiments at a time"
+            );
+        }
+
+        Map<UUID, EvaluationModels.ExperimentComparison> comparisonsById = new LinkedHashMap<>();
+        repository.findExperimentComparisons(requestedIds).forEach(
+                comparison -> comparisonsById.put(comparison.experimentId(), comparison)
+        );
+        List<UUID> missingIds = requestedIds.stream()
+                .filter(id -> !comparisonsById.containsKey(id))
+                .toList();
+        if (!missingIds.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "Experiment not found: " + missingIds
+            );
+        }
+        return requestedIds.stream().map(comparisonsById::get).toList();
     }
 
     private static boolean overlaps(
@@ -156,10 +222,6 @@ public class EvaluationService {
             EvaluationModels.EvalQuestion question) {
         return hit.startOffset() < question.goldEnd()
                 && hit.endOffset() > question.goldStart();
-    }
-
-    private static double elapsedMillis(long startNanos) {
-        return (System.nanoTime() - startNanos) / 1_000_000.0;
     }
 
     private static double mean(List<Double> values) {

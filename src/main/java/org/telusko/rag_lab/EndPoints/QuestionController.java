@@ -12,8 +12,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.telusko.rag_lab.Services.QuestionService;
 import org.telusko.rag_lab.model.EvaluationModels;
+import org.telusko.rag_lab.model.EvaluationModels.Distance;
+import org.telusko.rag_lab.model.EvaluationModels.IndexMode;
+import org.telusko.rag_lab.model.EvaluationModels.SearchMode;
 
 import java.util.UUID;
+
 
 @RestController
 @RequestMapping("/api/questions")
@@ -31,11 +35,27 @@ public class QuestionController {
     @PostMapping
     public EvaluationModels.SearchResponse ask(@Valid @RequestBody AskRequest request) {
         int topK = request.topK() == null ? defaultTopK : request.topK();
-        return service.search(request.runId(), request.question(), topK);
+        return service.search(
+                request.runId(),
+                request.question(),
+                topK,
+                request.mode(),
+                request.distance(),
+                request.indexMode()
+        );
     }
 
     public record AskRequest(
             @NotNull UUID runId,
             @JsonAlias("query") @NotBlank String question,
-            @Min(1) Integer topK) {}
+            @Min(1) Integer topK,
+            SearchMode mode,
+            Distance distance,
+            IndexMode indexMode) {
+        public AskRequest {
+            mode = mode == null ? SearchMode.VECTOR : mode;
+            distance = distance == null ? Distance.COSINE : distance;
+            indexMode = indexMode == null ? IndexMode.HNSW : indexMode;
+        }
+    }
 }
