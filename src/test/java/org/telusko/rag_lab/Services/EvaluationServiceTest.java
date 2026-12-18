@@ -3,6 +3,7 @@ package org.telusko.rag_lab.Services;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import org.telusko.rag_lab.chunking.ChunkStrategy;
 import org.telusko.rag_lab.config.OllamaEmbeddingClient;
 import org.telusko.rag_lab.model.EvaluationModels;
 import org.telusko.rag_lab.storage.EvaluationRepository;
@@ -141,11 +142,13 @@ class EvaluationServiceTest {
         var repository = new EvaluationStubRepository(UUID.randomUUID());
         repository.comparisons = List.of(
                 new EvaluationModels.ExperimentComparison(
-                        firstId, 500, 50, EvaluationModels.SearchMode.VECTOR,
+                        firstId, 500, 50, ChunkStrategy.FIXED,
+                        EvaluationModels.SearchMode.VECTOR,
                         EvaluationModels.Distance.COSINE, 5, 0.8, 0.6, 12, 30
                 ),
                 new EvaluationModels.ExperimentComparison(
-                        secondId, 800, 100, EvaluationModels.SearchMode.KEYWORD,
+                        secondId, 800, 100, ChunkStrategy.SENTENCE,
+                        EvaluationModels.SearchMode.KEYWORD,
                         EvaluationModels.Distance.L2, 10, 0.7, 0.5, 8, 20
                 )
         );
@@ -157,6 +160,7 @@ class EvaluationServiceTest {
                 results.stream().map(EvaluationModels.ExperimentComparison::experimentId).toList());
         assertEquals(800, results.get(0).chunkSize());
         assertEquals(100, results.get(0).chunkOverlap());
+        assertEquals(ChunkStrategy.SENTENCE, results.get(0).strategy());
 
         var error = assertThrows(org.springframework.web.server.ResponseStatusException.class,
                 () -> service.compareExperiments(List.of(UUID.randomUUID())));

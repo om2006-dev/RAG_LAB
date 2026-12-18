@@ -1,8 +1,12 @@
 package org.telusko.rag_lab.Services;
 
 import org.junit.jupiter.api.Test;
+import org.telusko.rag_lab.chunking.ChunkStrategy;
+import org.telusko.rag_lab.chunking.TextChunk;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -44,5 +48,39 @@ class ChunkPreviewServiceTest {
         );
 
         assertEquals(HttpStatus.BAD_REQUEST, error.getStatusCode());
+    }
+
+    @Test
+    void previewsSentenceChunksAndOffsets() {
+        var chunks = service.preview(
+                "One. Two. Three.",
+                10,
+                0,
+                ChunkStrategy.SENTENCE
+        );
+
+        assertEquals(2, chunks.size());
+        assertEquals("One. Two.", chunks.get(0).text());
+        assertEquals(0, chunks.get(0).startOffset());
+        assertEquals(9, chunks.get(0).endOffset());
+        assertEquals("Three.", chunks.get(1).text());
+        assertEquals(10, chunks.get(1).startOffset());
+        assertEquals(16, chunks.get(1).endOffset());
+    }
+
+    @Test
+    void previewsParagraphChunks() {
+        var chunks = service.preview(
+                "Alpha.\n\nBravo.",
+                10,
+                0,
+                ChunkStrategy.PARAGRAPH
+        );
+
+        assertEquals(List.of("Alpha.", "Bravo."), chunks.stream().map(TextChunk::text).toList());
+        assertEquals(0, chunks.get(0).startOffset());
+        assertEquals(6, chunks.get(0).endOffset());
+        assertEquals(8, chunks.get(1).startOffset());
+        assertEquals(14, chunks.get(1).endOffset());
     }
 }

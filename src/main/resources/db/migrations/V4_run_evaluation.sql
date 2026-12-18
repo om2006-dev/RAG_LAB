@@ -1,9 +1,6 @@
 CREATE UNIQUE INDEX IF NOT EXISTS documents_name_content_uq
     ON documents (document_name, (md5(content)));
 
-CREATE UNIQUE INDEX IF NOT EXISTS evaluation_runs_chunk_config_uq
-    ON evaluation_runs (document_id, chunk_size, chunk_overlap, embedding_model);
-
 CREATE TABLE IF NOT EXISTS gold_questions (
     id UUID PRIMARY KEY,
     document_id UUID NOT NULL REFERENCES documents(id) ON DELETE CASCADE,

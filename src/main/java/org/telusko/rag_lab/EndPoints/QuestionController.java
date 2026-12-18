@@ -41,7 +41,8 @@ public class QuestionController {
                 topK,
                 request.mode(),
                 request.distance(),
-                request.indexMode()
+                request.indexMode(),
+                request.goldQuestionId()
         );
     }
 
@@ -51,11 +52,22 @@ public class QuestionController {
             @Min(1) Integer topK,
             SearchMode mode,
             Distance distance,
-            IndexMode indexMode) {
+            IndexMode indexMode,
+            UUID goldQuestionId) {
         public AskRequest {
             mode = mode == null ? SearchMode.VECTOR : mode;
             distance = distance == null ? Distance.COSINE : distance;
             indexMode = indexMode == null ? IndexMode.HNSW : indexMode;
+        }
+
+        public AskRequest(
+                UUID runId,
+                String question,
+                Integer topK,
+                SearchMode mode,
+                Distance distance,
+                IndexMode indexMode) {
+            this(runId, question, topK, mode, distance, indexMode, null);
         }
     }
 }

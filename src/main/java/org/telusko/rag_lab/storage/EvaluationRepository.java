@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
+import org.telusko.rag_lab.chunking.ChunkStrategy;
 import org.telusko.rag_lab.model.EvaluationModels;
 import org.telusko.rag_lab.search.VectorSearch;
 
@@ -67,6 +68,26 @@ public class EvaluationRepository {
                 ),
                 documentId
         );
+    }
+
+    public EvaluationModels.EvalQuestion findQuestion(UUID documentId, UUID questionId) {
+        List<EvaluationModels.EvalQuestion> questions = jdbc.query("""
+            SELECT id, document_id, question, gold_start, gold_end
+            FROM gold_questions
+            WHERE document_id = ?
+              AND id = ?
+            """,
+                (rs, rowNum) -> new EvaluationModels.EvalQuestion(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("document_id", UUID.class),
+                        rs.getString("question"),
+                        rs.getInt("gold_start"),
+                        rs.getInt("gold_end")
+                ),
+                documentId,
+                questionId
+        );
+        return questions.isEmpty() ? null : questions.get(0);
     }
 
     public RunInfo findRun(UUID runId) {
@@ -185,7 +206,7 @@ public class EvaluationRepository {
     public List<EvaluationModels.ExperimentComparison> findExperimentComparisons(List<UUID> experimentIds) {
         String placeholders = String.join(", ", java.util.Collections.nCopies(experimentIds.size(), "?"));
         return jdbc.query("""
-            SELECT experiments.id, runs.chunk_size, runs.chunk_overlap,
+            SELECT experiments.id, runs.chunk_size, runs.chunk_overlap, runs.chunk_strategy,
                    experiments.search_mode, experiments.distance, experiments.top_k,
                    experiments.hit_rate, experiments.mrr, experiments.p50_ms, experiments.p95_ms
             FROM experiments
@@ -196,6 +217,7 @@ public class EvaluationRepository {
                         rs.getObject("id", UUID.class),
                         rs.getInt("chunk_size"),
                         rs.getInt("chunk_overlap"),
+                        ChunkStrategy.fromJson(rs.getString("chunk_strategy")),
                         EvaluationModels.SearchMode.valueOf(rs.getString("search_mode")),
                         EvaluationModels.Distance.valueOf(rs.getString("distance")),
                         rs.getInt("top_k"),
