@@ -38,7 +38,20 @@ public class QuestionService {
             SearchMode mode,
             Distance distance,
             IndexMode indexMode) {
-        return searchForEvaluation(runId, query, topK, mode, distance, indexMode).response();
+        return search(runId, query, topK, mode, distance, indexMode, null);
+    }
+
+    public EvaluationModels.SearchResponse search(
+            UUID runId,
+            String query,
+            int topK,
+            SearchMode mode,
+            Distance distance,
+            IndexMode indexMode,
+            UUID goldQuestionId) {
+        return searchForEvaluation(
+                runId, query, topK, mode, distance, indexMode, goldQuestionId
+        ).response();
     }
 
     public SearchExecution searchForEvaluation(
@@ -48,10 +61,30 @@ public class QuestionService {
             SearchMode mode,
             Distance distance,
             IndexMode indexMode) {
+        return searchForEvaluation(runId, query, topK, mode, distance, indexMode, null);
+    }
+
+    public SearchExecution searchForEvaluation(
+            UUID runId,
+            String query,
+            int topK,
+            SearchMode mode,
+            Distance distance,
+            IndexMode indexMode,
+            UUID goldQuestionId) {
         long totalStart = System.nanoTime();
         EvaluationRepository.RunInfo run = repository.findRun(runId);
         if (run == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Run not found");
+        }
+        EvaluationModels.EvalQuestion goldQuestion = null;
+        if (goldQuestionId != null) {
+            goldQuestion = repository.findQuestion(run.documentId(), goldQuestionId);
+            if (goldQuestion == null) {
+                throw new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Gold question not found for this run's document"
+                );
+            }
         }
 
         String vector = null;
@@ -68,6 +101,19 @@ public class QuestionService {
             case KEYWORD -> repository.keywordSearch(runId, query, topK);
             case HYBRID -> hybridSearch(runId, query, vector, topK, distance, indexMode);
         };
+        if (goldQuestion != null) {
+            EvaluationModels.EvalQuestion selectedGoldQuestion = goldQuestion;
+            matches = matches.stream()
+                    .map(hit -> new EvaluationModels.Hit(
+                            hit.chunkNumber(),
+                            hit.content(),
+                            hit.startOffset(),
+                            hit.endOffset(),
+                            hit.distance(),
+                            overlaps(hit, selectedGoldQuestion)
+                    ))
+                    .toList();
+        }
         var response = new EvaluationModels.SearchResponse(
                 runId,
                 query,
@@ -80,6 +126,13 @@ public class QuestionService {
                 elapsedMillis(searchStart),
                 elapsedMillis(totalStart)
         );
+    }
+
+    private static boolean overlaps(
+            EvaluationModels.Hit hit,
+            EvaluationModels.EvalQuestion question) {
+        return hit.startOffset() < question.goldEnd()
+                && hit.endOffset() > question.goldStart();
     }
 
     private List<EvaluationModels.Hit> hybridSearch(

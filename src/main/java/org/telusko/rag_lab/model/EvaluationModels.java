@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonValue;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import org.telusko.rag_lab.chunking.ChunkStrategy;
 
 import java.util.List;
 import java.util.UUID;
@@ -54,6 +55,7 @@ public class EvaluationModels {
             UUID experimentId,
             int chunkSize,
             int chunkOverlap,
+            ChunkStrategy strategy,
             SearchMode searchMode,
             Distance distance,
             int topK,
@@ -83,7 +85,17 @@ public class EvaluationModels {
             String content,
             int startOffset,
             int endOffset,
-            double distance) {}
+            double distance,
+            Boolean overlapsGoldSpan) {
+        public Hit(
+                int chunkNumber,
+                String content,
+                int startOffset,
+                int endOffset,
+                double distance) {
+            this(chunkNumber, content, startOffset, endOffset, distance, null);
+        }
+    }
 
     public record SearchResponse(
             UUID runId,

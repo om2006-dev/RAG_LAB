@@ -2,6 +2,7 @@ package org.telusko.rag_lab.storage;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.telusko.rag_lab.chunking.ChunkStrategy;
 
 import java.util.List;
 import java.util.UUID;
@@ -29,7 +30,12 @@ public class DocumentRepository {
         );
     }
 
-    public UUID findRunId(UUID documentId, int chunkSize, int chunkOverlap, String embeddingModel) {
+    public UUID findRunId(
+            UUID documentId,
+            int chunkSize,
+            int chunkOverlap,
+            String embeddingModel,
+            ChunkStrategy strategy) {
         List<UUID> runIds = jdbc.query("""
             SELECT id
             FROM evaluation_runs
@@ -37,12 +43,14 @@ public class DocumentRepository {
               AND chunk_size = ?
               AND chunk_overlap = ?
               AND embedding_model = ?
+              AND chunk_strategy = ?
             """,
                 (rs, rowNum) -> rs.getObject("id", UUID.class),
                 documentId,
                 chunkSize,
                 chunkOverlap,
-                embeddingModel
+                embeddingModel,
+                strategy.toJson()
         );
         return runIds.isEmpty() ? null : runIds.get(0);
     }
@@ -52,19 +60,21 @@ public class DocumentRepository {
             int chunkSize,
             int chunkOverlap,
             String embeddingModel,
-            String indexType) {
+            String indexType,
+            ChunkStrategy strategy) {
         UUID runId = UUID.randomUUID();
         jdbc.update("""
             INSERT INTO evaluation_runs
-                (id, document_id, chunk_size, chunk_overlap, embedding_model, index_type)
-            VALUES (?, ?, ?, ?, ?, ?)
+                (id, document_id, chunk_size, chunk_overlap, embedding_model, index_type, chunk_strategy)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
                 runId,
                 documentId,
                 chunkSize,
                 chunkOverlap,
                 embeddingModel,
-                indexType
+                indexType,
+                strategy.toJson()
         );
         return runId;
     }

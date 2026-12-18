@@ -5,6 +5,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.telusko.rag_lab.Services.DocumentService;
+import org.telusko.rag_lab.chunking.ChunkStrategy;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
@@ -26,7 +27,8 @@ public class DocumentController {
             request.name(),
             request.text(),
             request.chunkSize(),
-            request.chunkOverlap()
+            request.chunkOverlap(),
+            request.strategy()
     );
 
     return new IngestResponse(
@@ -40,7 +42,12 @@ public record IngestRequest(
         @NotBlank String name,
         @NotBlank String text,
         @Min(1) int chunkSize,
-        @Min(0) int chunkOverlap) {}
+        @Min(0) int chunkOverlap,
+        ChunkStrategy strategy) {
+    public IngestRequest {
+        strategy = strategy == null ? ChunkStrategy.FIXED : strategy;
+    }
+}
 
 public record IngestResponse(UUID documentId, UUID runId, int chunksSaved) {}
 }

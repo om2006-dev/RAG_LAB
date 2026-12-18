@@ -9,6 +9,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class QuestionControllerTest {
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -28,6 +29,20 @@ class QuestionControllerTest {
         assertEquals(EvaluationModels.SearchMode.HYBRID, request.mode());
         assertEquals(EvaluationModels.Distance.L2, request.distance());
         assertEquals(EvaluationModels.IndexMode.EXACT, request.indexMode());
+        assertNull(request.goldQuestionId());
+    }
+
+    @Test
+    void acceptsOptionalGoldQuestionId() throws Exception {
+        UUID goldQuestionId = UUID.randomUUID();
+        var request = objectMapper.readValue(
+                """
+                {"runId":"6d302608-9a9b-4973-976e-16b97807a6c2","question":"Where is it?","goldQuestionId":"%s"}
+                """.formatted(goldQuestionId),
+                QuestionController.AskRequest.class
+        );
+
+        assertEquals(goldQuestionId, request.goldQuestionId());
     }
 
     @Test

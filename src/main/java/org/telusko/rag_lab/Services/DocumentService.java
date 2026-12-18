@@ -3,6 +3,7 @@ package org.telusko.rag_lab.Services;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.telusko.rag_lab.chunking.ChunkStrategy;
 import org.telusko.rag_lab.chunking.Chunker;
 import org.telusko.rag_lab.config.OllamaEmbeddingClient;
 import org.telusko.rag_lab.storage.DocumentRepository;
@@ -28,6 +29,17 @@ public class DocumentService {
 
     @Transactional
     public IngestResult ingest(String name, String text, int chunkSize, int chunkOverlap) {
+        return ingest(name, text, chunkSize, chunkOverlap, ChunkStrategy.FIXED);
+    }
+
+    @Transactional
+    public IngestResult ingest(
+            String name,
+            String text,
+            int chunkSize,
+            int chunkOverlap,
+            ChunkStrategy strategy) {
+        strategy = strategy == null ? ChunkStrategy.FIXED : strategy;
         if (chunkSize <= 0 || chunkOverlap < 0 || chunkOverlap >= chunkSize) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -37,7 +49,7 @@ public class DocumentService {
 
         UUID documentId = repository.saveOrGetDocument(name, text);
         UUID existingRunId = repository.findRunId(
-                documentId, chunkSize, chunkOverlap, embeddingModel
+                documentId, chunkSize, chunkOverlap, embeddingModel, strategy
         );
         //if the run already exists, return the existing run id and the number of chunks saved
         if (existingRunId != null) {
@@ -46,10 +58,10 @@ public class DocumentService {
             );
         }
 
-        var chunks = new Chunker(chunkSize, chunkOverlap).split(text);
+        var chunks = new Chunker(chunkSize, chunkOverlap, strategy).split(text);
         //create a new evaluation run and save the chunks in the evaluation_runs table
         UUID runId = repository.createRun(
-                documentId, chunkSize, chunkOverlap, embeddingModel, "hnsw"
+                documentId, chunkSize, chunkOverlap, embeddingModel, "hnsw", strategy
         );
         
         for (int i = 0; i < chunks.size(); i++) {

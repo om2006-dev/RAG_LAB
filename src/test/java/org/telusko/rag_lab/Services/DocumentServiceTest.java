@@ -1,6 +1,7 @@
 package org.telusko.rag_lab.Services;
 
 import org.junit.jupiter.api.Test;
+import org.telusko.rag_lab.chunking.ChunkStrategy;
 import org.telusko.rag_lab.config.OllamaEmbeddingClient;
 import org.telusko.rag_lab.storage.DocumentRepository;
 
@@ -26,6 +27,7 @@ class DocumentServiceTest {
         assertEquals(3, result.chunksSaved());
         assertEquals(0, embeddings.calls);
         assertEquals(0, repository.savedChunks);
+        assertEquals(ChunkStrategy.FIXED, repository.searchedStrategy);
     }
 
     @Test
@@ -48,6 +50,19 @@ class DocumentServiceTest {
         assertEquals(repository.createdRunId, repository.savedChunkRunIds.get(2));
     }
 
+    @Test
+    void persistsSentenceStrategyAndDoesNotReuseFixedStrategyRun() {
+        UUID documentId = UUID.randomUUID();
+        var repository = new StubDocumentRepository(documentId, null);
+        var service = new DocumentService(repository, new CountingEmbeddingClient(), "test-model");
+
+        service.ingest("guide.txt", "One. Two. Three.", 10, 0, ChunkStrategy.SENTENCE);
+
+        assertEquals(ChunkStrategy.SENTENCE, repository.searchedStrategy);
+        assertEquals(ChunkStrategy.SENTENCE, repository.createdStrategy);
+        assertEquals(2, repository.savedChunks);
+    }
+
     private static class StubDocumentRepository extends DocumentRepository {
         private final UUID documentId;
         private final UUID existingRunId;
@@ -55,6 +70,8 @@ class DocumentServiceTest {
         private final List<UUID> savedChunkRunIds = new ArrayList<>();
         private int savedChunks;
         private int recordedChunkCount;
+        private ChunkStrategy searchedStrategy;
+        private ChunkStrategy createdStrategy;
 
         private StubDocumentRepository(UUID documentId, UUID existingRunId) {
             super(null);
@@ -68,7 +85,13 @@ class DocumentServiceTest {
         }
 
         @Override
-        public UUID findRunId(UUID requestedDocumentId, int chunkSize, int overlap, String model) {
+        public UUID findRunId(
+                UUID requestedDocumentId,
+                int chunkSize,
+                int overlap,
+                String model,
+                ChunkStrategy strategy) {
+            searchedStrategy = strategy;
             return existingRunId;
         }
 
@@ -78,7 +101,9 @@ class DocumentServiceTest {
                 int chunkSize,
                 int overlap,
                 String model,
-                String indexType) {
+                String indexType,
+                ChunkStrategy strategy) {
+            createdStrategy = strategy;
             return createdRunId;
         }
 
